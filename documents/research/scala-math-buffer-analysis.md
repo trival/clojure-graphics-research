@@ -899,9 +899,13 @@ in the core (which moved to the opt-in `trivalibs.bufferdata.math`), and `mulTo`
   | same, class-only `fewestmodules` link | 12.6 / 6.9  | 760 |
   | reads hoisted into locals             | 0.96 / 0.98 |   3 |
 
-  Not an ES-module effect: `fewestmodules` (one file) shows it too. Why reading
-  an object through the accessor makes V8 materialize the scalar-replaced
-  temporaries is not isolated. `mixOpsPkgVal` keeps the old form as a row. All
+  Not an ES-module effect: `fewestmodules` (one file) shows it too. Editing the
+  linked JS narrows it to the accessor call: the module reference hoisted
+  before the loop with the field read in it runs at 1.01 / 0.92 ns (1 GC), and
+  `$n_…$package$.s` read directly in the loop at 2.27 / 1.00. Whether it is the
+  init branch's constructor or a call V8 does not inline is not isolated. A
+  follow-up plan is in trivalibs-scala
+  (`documents/math-hot-path-followups-plan.md`). `mixOpsPkgVal` keeps the old form as a row. All
   loops now hoist, so **rows marked † below changed from both the library and
   the bench**: the old `mixOps`, `mixMethod`, `mixSelf`, `mixClassHand`,
   `mixTuple`, `partOps` and `swayOps` paid it too. This also answers §3's open

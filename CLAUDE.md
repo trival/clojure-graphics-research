@@ -23,7 +23,10 @@ findings decide whether the experiment continues.
 
 `trivalibs-scala/` is a git submodule of the Scala.js library. It is **reference
 only**: read it for API shapes, painter internals, shader-DSL design and the
-documents that shaped them. Never edit it from this repo.
+documents that shaped them. One exception: plans with findings from this repo's
+research may be written to `trivalibs-scala/documents/`. No implementation work
+on the Scala library here (`src/`, `bench/`, tests, examples) unless explicitly
+requested.
 
 ## Build & Dev Commands
 
