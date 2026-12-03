@@ -7,8 +7,8 @@ set -u
 D="$(cd "$(dirname "$0")" && pwd)"
 C="$D/../math-dispatch"
 
-CLASS="mixOps mixMethod mixSelf mixClassHand mixF64Hand partOps partSelf partSelfNoAlloc partClassHand partF64Per partF64Packed partF32Packed comboV3AddV3 comboV3MulS comboV4MulV4 comboM4MulV4"
-MIXED="mixTuple mixStructF32 mixStructF64 mixStructF64Hand partStructF32 partStructF64 partDataViewF32 comboT3AddT3 swayOps swayHandF32 camViewProj"
+CLASS="mixOps mixOpsPkgVal mixMethod mixSelf mixOpsInto mixOpsIntoHeap mixClassHand mixF64Hand partOps partSelf partSelfNoAlloc partOnce partClassHand partF64Per partF64Packed partF32Packed comboV3AddV3 comboV3MulS comboV4MulV4 comboM4MulV4"
+MIXED="mixTuple mixStructF32 mixStructF64 mixStructF64Hand partStructF32 partStructF64 partVertexArrayOps partVertexArrayOnce partF32ArrayHand partDataViewF32 comboT3AddT3 swayOps swayHandF32 camViewProj"
 PROTO="pMixOps pMixTuple pMixSelf pMixJRef pMixSRef pMixFRef pPartOps pPartSelfNoAlloc pPartJRef pPartSRef pPartFRef"
 
 iters() {

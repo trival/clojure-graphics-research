@@ -114,6 +114,14 @@ _Per milestone, linked from here._
   S's compile step, and it works per form. One hole: `:require-macros` in a
   namespace created at the REPL is ignored, so a macro call degrades silently
   to a runtime call. To check in milestone 1 with a real page.
+- Math speed, S side
+  ([scala-math-buffer-analysis.md](scala-math-buffer-analysis.md) §8). After
+  trivalibs-scala's inline-ops and `@inline`-class rework, plain Scala operators
+  compile to scalar-replaced JS at hand-written speed, as squint's `#gl` does,
+  with nothing at the call site. Raw speed no longer separates S and L on vector
+  math. What separates them: S's fast path is decided by the optimizer and
+  breaks without a message (a package-level `val` read in a loop costs 7×);
+  L's `#gl` is explicit and fails at the REPL when it cannot type a form.
 
 ## Conclusion
 

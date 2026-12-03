@@ -1,7 +1,8 @@
 # Scala math and buffer API — lessons from the squint dispatch research
 
-**Status: research with measurements and a roadmap (§7); nothing changed in
-trivalibs-scala.** Follow-up to
+**Status: research with measurements and a roadmap (§7). The roadmap is done in
+trivalibs-scala (6598923); §8 reruns the measurements against it. §1–6 describe
+the library at 76ba5f1.** Follow-up to
 [uniform-math-operators.md](uniform-math-operators.md) §9.4 (the Scala
 comparison). It reads the Scala library's emitted JS the way that document read
 squint's, times the same workloads, and proposes changes to the Scala math and
@@ -14,7 +15,21 @@ expressions, boxed-double fields, typed-array storage? Which changes would make
 the Scala math and `StructRef` / `StructArray` API faster on render-loop paths?
 How does Scala compare with the fastest squint forms?
 
-Short answer:
+Short answer after the rerun (§8, trivalibs-scala 6598923):
+
+- **Idiomatic Scala is at hand-written speed now.** Operators on the Vec3 class:
+  `mix` 15.1 → 0.96 ns (V8), faster than `#gl` into a Float64Array (1.9).
+  Particles in place on the class 45.7 → 5.9; on the GPU layout (`VertexArray`,
+  compute once) 5.3 against 4.7 by hand. `StructArray`, now opt-in, 1,300 → 32.
+  The emitted JS is scalar-replaced, the shape `#gl` emits.
+- **Part of the old gap was the bench:** reading a package-level `val` inside a
+  loop costs ~6 ns and allocates, whatever the library does (§8.1). Sketches can
+  hit it too.
+- **Left:** `mat4 * vec4` is still a shared, allocating function (21 ns vs
+  squint 8.7); `StructRef` F32 in-place math still allocates; the sway loop on
+  JSC (§8.6).
+
+Short answer at 76ba5f1 (§1–7):
 
 - **The same mechanism as squint §5, moved to link time.** Each op in the ops
   traits (`Vec3ImmutableOps.+`, `Vec3MutableOps.mulS`, `Mat4MutableOps.set`, …)
@@ -102,6 +117,10 @@ Short answer:
   **within one build** only: the same workload counts 789 in `out-class` and 395
   in `out`, presumably from different heap sizing.
 - Checksums are identical across all variants of one workload, Scala and squint.
+- §8 reran all of this at submodule 6598923, with the bench ported to its API
+  and the package-level `val` reads hoisted out of the loops (§8.1). Build
+  commands unchanged; scala-cli may also put a `.scala-build` into
+  `experiments/scala-math/bench/`, clear both.
 
 ## 1. What the library compiles to
 
@@ -228,11 +247,11 @@ non-native traits (`PixelFrames`, `PixelImage`, preact `Props`) describe objects
 that come from JS or from object literals. They have no constructor and cost
 nothing. That leaves four non-native classes in `src/`:
 
-| Class                          | Why `js.Object`                                                                                | Created                                                                                     | Verdict                                                                                                       |
-| ------------------------------ | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `BufferView` (`bufferdata`)    | none visible                                                                                   | per `StructArray` element access                                                            | roadmap §7 removes it from the core                                                                           |
-| `PanelBinding` (`panel.scala`) | none needed: every match on it is compile-time (`inline pair.value match`), no `instanceof`    | per `panel.binding(…)`, and per `bind("tex" := panel)` (wrapped in `PanelBinding(p)`), 29 call sites in sketches | **change**: plain `final class`. Also drops the prelude's type-alias workaround for it          |
-| `BlendFn`, `BlendState` (`enums.scala`) | passed as is into the pipeline descriptor (`blend = blendState`), so the field names must be WebGPU's | presets once; user values at setup; read once per new pipeline (cached by `blendKeyStr`)    | **optional**: plain `final class`es converted with `Obj.literal` in `getPipeline`; the gain is the removed prelude workaround, not speed |
+| Class                                   | Why `js.Object`                                                                                       | Created                                                                                                          | Verdict                                                                                                                                  |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `BufferView` (`bufferdata`)             | none visible                                                                                          | per `StructArray` element access                                                                                 | roadmap §7 removes it from the core                                                                                                      |
+| `PanelBinding` (`panel.scala`)          | none needed: every match on it is compile-time (`inline pair.value match`), no `instanceof`           | per `panel.binding(…)`, and per `bind("tex" := panel)` (wrapped in `PanelBinding(p)`), 29 call sites in sketches | **change**: plain `final class`. Also drops the prelude's type-alias workaround for it                                                   |
+| `BlendFn`, `BlendState` (`enums.scala`) | passed as is into the pipeline descriptor (`blend = blendState`), so the field names must be WebGPU's | presets once; user values at setup; read once per new pipeline (cached by `blendKeyStr`)                         | **optional**: plain `final class`es converted with `Obj.literal` in `getPipeline`; the gain is the removed prelude workaround, not speed |
 
 The prelude comment (`prelude/painter.scala`) explains the workaround: an
 `export` of a JS type is rejected by the Scala.js plugin, so these three classes
@@ -253,7 +272,7 @@ process. Unless marked `out-class`, Scala figures are from the full build
 
 | Variant                                                     |    V8 |   JSC |    GCs |
 | ----------------------------------------------------------- | ----: | ----: | -----: |
-| squint `#gl` into Float64Array                             |  1.77 |  1.52 |      4 |
+| squint `#gl` into Float64Array                              |  1.77 |  1.52 |      4 |
 | squint hand-written, Float64Array                           |  1.77 |  1.53 |      3 |
 | Scala hand-written, Float64Array (`mixF64Hand`)             |  1.85 |  1.84 |      4 |
 | Scala componentwise on `StructRef[Vec3dBuffer]` accessors   |  4.05 |  5.12 |      3 |
@@ -279,7 +298,7 @@ ns per particle step.
 | Scala hand-written, Vec3 class fields (`partClassHand`)                       |     5.12 |  4.18 |    11 |
 | Scala hand-written, one packed Float32Array (GPU layout)                      |     6.65 |  5.01 |    10 |
 | Scala hand-written, a Float64Array(3) per vector (`partF64Per`)               |     9.65 |  4.67 |    13 |
-| squint `#gl`, same storage as `partF64Per`                                   |    15.24 |  5.18 |    26 |
+| squint `#gl`, same storage as `partF64Per`                                    |    15.24 |  5.18 |    26 |
 | squint hand-written, same storage                                             |    14.43 |  4.68 |    26 |
 | Scala hand-written, packed F32 through a raw DataView                         |    14.90 | 21.21 |    10 |
 | squint `class-inplace` (field writes, as Scala's `partClassHand`)             |    39.83 |  4.34 |   119 |
@@ -327,12 +346,11 @@ counts: a Mat4, a Quat, two Vec3 and a Vec4 per painting per frame.
 
 ## 3. What the numbers say
 
-- **Hand-written Scala equals squint `#gl`.** On the same storage it is the
-  same JS: 1.85 vs 1.77 ns for `mix`. The speed limit is the same in both
-  languages. What differs is how close the idiomatic form gets to it: squint's
-  `#gl` _is_ the idiomatic form; in Scala the closest library form
-  (`a.mix(b, t)`) is 7× off on V8, the in-place particle API 6.6×, the
-  `StructArray` API 230×.
+- **Hand-written Scala equals squint `#gl`.** On the same storage it is the same
+  JS: 1.85 vs 1.77 ns for `mix`. The speed limit is the same in both languages.
+  What differs is how close the idiomatic form gets to it: squint's `#gl` _is_
+  the idiomatic form; in Scala the closest library form (`a.mix(b, t)`) is 7×
+  off on V8, the in-place particle API 6.6×, the `StructArray` API 230×.
 - **Link-time polymorphism costs 5–30 %, not more, in the pure-class case.**
   `out-class` vs `out` for the class workloads: 13.2 → 15.1 (`mixOps`), 82.7 →
   86.4 (`partOps`), 29.2 → 37.5 (in-place particles). The JIT recovers most of
@@ -356,8 +374,9 @@ counts: a Mat4, a Quat, two Vec3 and a Vec4 per painting per frame.
 - **Not every class-field write is free.** `mixClassHand` (three field writes
   per iteration, nothing allocated in source) shows as many GCs as the
   allocating `mixOps`. A plain-JS copy of the same loop does not allocate, and
-  `--no-maglev` does not change it. **Open**: the cause is not isolated.
-  Typed-array storage (`mixF64Hand`, 4 GCs) avoids the question.
+  `--no-maglev` does not change it. **Open**: the cause is not isolated. (Found
+  in §8.1: the package-level `ca` / `cb` read in the loop.) Typed-array storage
+  (`mixF64Hand`, 4 GCs) avoids the question.
 - **Storage matters as in squint.** For the same packed layout: Float64Array 5.7
   / 2.8, Float32Array 6.7 / 5.0, DataView F32 14.9 / 21.2 (V8 / JSC). Matrix
   storage: squint's Float64Array-backed `mat4 * vec4` is 2.4× (V8) to 3.4× (JSC)
@@ -518,15 +537,15 @@ rounding to f32 happens in the store, as WebGPU expects.
 
 ## 5. Comparison with the squint results
 
-Fastest form per workload, V8 / JSC, ns:
+At 76ba5f1; superseded by §8.5. Fastest form per workload, V8 / JSC, ns:
 
-| Workload                | squint, fastest idiomatic          | Scala, fastest idiomatic today  | Scala prototype (§4; roadmap §7)                | Scala hand-written, best storage |
-| ----------------------- | ---------------------------------- | ------------------------------- | ----------------------------------------------- | -------------------------------- |
+| Workload                | squint, fastest idiomatic         | Scala, fastest idiomatic today  | Scala prototype (§4; roadmap §7)                | Scala hand-written, best storage |
+| ----------------------- | --------------------------------- | ------------------------------- | ----------------------------------------------- | -------------------------------- |
 | vec3 `mix`              | `#gl` 1.77 / 1.52                 | `a.mix(b, t)` 13.35 / 11.44     | `FRef` in-place 7.41 / 4.33                     | 1.8 / 1.5–1.8                    |
 | particles               | `#gl` 15.24 / 5.18                | in-place on class 37.47 / 28.48 | class in-place 7.90 / 12.27; cursor 17.5 / 10.1 | 5.1–5.7 / 2.8–4.2                |
 | particles, GPU layout   | (`#gl` has no packed targets yet) | `StructArray` 1,300 / 67        | F32 cursor 18.4 / 10.1                          | 6.7 / 5.0                        |
-| vec3 + vec3, allocating | `mono` 7.60 / 3.84                 | 9.72 / 8.36                     | —                                               | —                                |
-| mat4 \* vec4            | `mono` 7.39 / 6.87                 | 17.87 / 23.15                   | — (§7, phase 6)                                 | —                                |
+| vec3 + vec3, allocating | `mono` 7.60 / 3.84                | 9.72 / 8.36                     | —                                               | —                                |
+| mat4 \* vec4            | `mono` 7.39 / 6.87                | 17.87 / 23.15                   | — (§7, phase 6)                                 | —                                |
 
 - **squint's `#gl` is still the only idiomatic form at hand-written speed.** It
   scalarizes at compile time; the Scala prototypes keep vectors in memory, which
@@ -549,7 +568,8 @@ choices do in squint.
 
 ## 6. Open
 
-- The cause of the GCs in `mixClassHand` (§3).
+- ~~The cause of the GCs in `mixClassHand` (§3).~~ The bench's package-level
+  `val` read (§8.1). Open items after the rerun: §8.6.
 - Whether Scala's double field initialization blocks JSC's allocation removal
   (§3), and whether squint `defclass` fields initialized to `0.0` close the
   `class-inplace` gap (§3).
@@ -598,12 +618,12 @@ What the library supports today, and what this roadmap keeps:
     facade (§4.3) it happens inside the store. But every value stored back is
     rounded to 24 bits of mantissa (about 7 decimal digits). That loss
     accumulates where state is updated in place frame after frame (camera
-    position and rotation, animation time, particle integration). It also
-    hurts where large and small values meet (world positions far from the
-    origin, matrix inversion, long running `t`). The GPU computes in f32 anyway,
-    but each frame receives a fresh rounding of exact CPU state, so errors do
-    not compound. Against that, the switch would gain only the copy at upload,
-    which phase 3 makes one store per float.
+    position and rotation, animation time, particle integration). It also hurts
+    where large and small values meet (world positions far from the origin,
+    matrix inversion, long running `t`). The GPU computes in f32 anyway, but
+    each frame receives a fresh rounding of exact CPU state, so errors do not
+    compound. Against that, the switch would gain only the copy at upload, which
+    phase 3 makes one store per float.
   - The one storage result against fields is `Mat4` (§2.3); phase 6 measures it
     separately.
 
@@ -612,12 +632,12 @@ What the library supports today, and what this roadmap keeps:
 **`WGSLType` is the single source of truth.** Today the same eight value types
 (`Float`, `Double`, `Vec2–4`, `Mat2–4`) are described four times:
 
-| Where                                              | What it holds                                                         | Used by                                           |
-| -------------------------------------------------- | --------------------------------------------------------------------- | ------------------------------------------------- |
-| `WGSLType` givens (`shader/types.scala`)           | `wgslName`, `vertexFormat`, `byteSize`, `alignment`                   | shader codegen; vertex layout (`byteSize`)        |
-| `WGSLType.AttribBuffer` / `UniformBuffer` members  | `StructArray` tuple layouts (`Vec3Buffer`, `Mat3PaddedBuffer`, …)     | `allocateAttribs` (`UniformBuffer` is unused)     |
-| `UniformValue` givens (`buffers/binding.scala`)    | uniform padding and write/read for the same types, again              | `BufferBinding`, `UniformArray`                   |
-| `UniformArrayElem` givens (`uniform_array.scala`)  | lanes per 16-byte row                                                 | `UniformArray`                                    |
+| Where                                             | What it holds                                                     | Used by                                       |
+| ------------------------------------------------- | ----------------------------------------------------------------- | --------------------------------------------- |
+| `WGSLType` givens (`shader/types.scala`)          | `wgslName`, `vertexFormat`, `byteSize`, `alignment`               | shader codegen; vertex layout (`byteSize`)    |
+| `WGSLType.AttribBuffer` / `UniformBuffer` members | `StructArray` tuple layouts (`Vec3Buffer`, `Mat3PaddedBuffer`, …) | `allocateAttribs` (`UniformBuffer` is unused) |
+| `UniformValue` givens (`buffers/binding.scala`)   | uniform padding and write/read for the same types, again          | `BufferBinding`, `UniformArray`               |
+| `UniformArrayElem` givens (`uniform_array.scala`) | lanes per 16-byte row                                             | `UniformArray`                                |
 
 Beyond the repetition, the copies have drifted. `alignment` is read nowhere.
 `WGSLType[Mat3].byteSize` is 36, the packed attribute size, while WGSL's
@@ -653,19 +673,19 @@ trait F32Type[T] extends WGSLType[T]:
   representation. The uniform and attribute APIs require `F32Type[T]`; an
   `@implicitNotFound` message replaces `UniformArrayElem`'s for unsupported
   types.
-- **Sizes are literal types**, read with `constValue`: `type Floats = 3`. Offsets
-  and strides of a named-tuple schema are summed at compile time from them, as
-  `TupleSize` / `FieldOffset` do now. Byte values for WebGPU descriptors are
-  `4 × Floats`. `byteSize` and `alignment` either go or are derived, so they
-  cannot disagree again.
+- **Sizes are literal types**, read with `constValue`: `type Floats = 3`.
+  Offsets and strides of a named-tuple schema are summed at compile time from
+  them, as `TupleSize` / `FieldOffset` do now. Byte values for WebGPU
+  descriptors are `4 × Floats`. `byteSize` and `alignment` either go or are
+  derived, so they cannot disagree again.
 - **Writers are ordinary methods on the given, marked `@inline`.** Each call
   site reaches its given as a known module (`summonInline[F32Type[Vec3]]`), so
   the Scala.js optimizer resolves and inlines it, whatever other types are
   linked. This differs from §1.1, where one trait body took the representation
   as a parameter. `binding.set(mat)` becomes 16 direct stores, with no
   `UniformValue` dispatch and no given accessors (§1.2). Phase 2 verifies this
-  in the emitted JS; abstract `inline def`s on the trait are the fallback, at the
-  cost of being callable only where the given is statically known.
+  in the emitted JS; abstract `inline def`s on the trait are the fallback, at
+  the cost of being callable only where the given is statically known.
 - **What it replaces:**
   - in `types.scala`: `AttribBuffer` / `UniformBuffer`;
   - `UniformValue` and `UniformLayout` (`binding.scala`);
@@ -676,6 +696,7 @@ trait F32Type[T] extends WGSLType[T]:
     `calculateOffsets`).
 
   All of them become walks over a named tuple, summoning `F32Type` per field.
+
 - **Uniform wrappers** (`VertexUniform[T]`, `FragmentUniform[T]`,
   `SharedUniform[T]`) keep forwarding to `inner`; the type members forward as
   `inner.Floats`, …. A binding's value type is the unwrapped `T`, so the
@@ -730,10 +751,10 @@ trait F32Type[T] extends WGSLType[T]:
   trait; nothing else in them moves yet).
 - Compile-time offsets for named-tuple schemas.
 - The `@inline` ref class and the Double-typed `Float32Array` facade.
-- munit tests for every size and padding rule against today's sources: `TupleSize`
-  of `AttribBuffer` / `UniformValue` layouts, `UniformArrayElem` lanes, and
-  `byteSize`, except where the test documents a fix (`Mat3` as a uniform: 48
-  bytes).
+- munit tests for every size and padding rule against today's sources:
+  `TupleSize` of `AttribBuffer` / `UniformValue` layouts, `UniformArrayElem`
+  lanes, and `byteSize`, except where the test documents a fix (`Mat3` as a
+  uniform: 48 bytes).
 - Spike first: the `@inline` writer reached through `summonInline` inlines in a
   program that links every `F32Type` (§7.2).
 - Nothing uses it yet.
@@ -742,9 +763,9 @@ trait F32Type[T] extends WGSLType[T]:
 
 **Phase 3: uniform bindings on Float32Array.**
 
-- `BufferBinding[T]` (one type parameter; `F` is gone) holds an `F32Array`
-  sized from `UniformFloats` (≥ 4). `set` writes through `F32Type.writeUniform`
-  and uploads.
+- `BufferBinding[T]` (one type parameter; `F` is gone) holds an `F32Array` sized
+  from `UniformFloats` (≥ 4). `set` writes through `F32Type.writeUniform` and
+  uploads.
 - `UniformArray` writes with a stride from `UniformFloats` / `Lanes`. `get`
   reads back.
 - `UniformValue`, `UniformLayout` and `UniformArrayElem` are deleted.
@@ -843,3 +864,207 @@ building), which matters for load time in the stroke paintings. The sketches
 repo builds against the submodule, so every phase ends with
 `bun run sketches -k` in sketches-scala, besides the library's own tests and
 examples.
+
+## 8. Rerun against the optimized library (6598923)
+
+The roadmap went into trivalibs-scala as
+`trivalibs-scala/documents/done/runtime-performance-plan.md` (submodule
+6598923). The math classes and the in-place / buffer refs are `@inline` classes
+now, the small ops are inline, `F32Array` / `VertexArray` replace `StructArray`
+in the core (which moved to the opt-in `trivalibs.bufferdata.math`), and `mulTo`
+/ `addTo` replace `mulS`. This section reruns §2 against it.
+
+### 8.1 What changed in the bench, and one artifact found
+
+- **Port.** `mulS(s, out)` → `mulTo(out, s)`; `Mixed.scala` imports
+  `trivalibs.bufferdata.math` for its `StructRef` / `StructArray` rows; the sway
+  and camera uniform writes go through `F32Type[T].writeUniform` into an
+  `F32Array`, what `BufferBinding.set` does now (was `:=` on a `StructRef`).
+- **New rows**, the forms the library's guide recommends: `mixOpsInto`
+  (`out := a * (1 - t) + b * t`), `partOnce` (velocity computed once:
+  `val v = (vs(i) + gdt) * damping; vs(i) := v; ps(i) += v * dt`), and on the
+  core's GPU layout `partVertexArrayOps` / `partVertexArrayOnce`
+  (`VertexArray[(pos: Vec3, vel: Vec3)]`, `for p <- verts do …`) with
+  `partF32ArrayHand` over the same `verts.data`.
+- **Package-level `val`s inside a loop cost 6 ns and allocate.** The first rerun
+  showed `mixOps` at 7 ns with 383 GCs, though its emitted JS was fully
+  scalar-replaced. The only call left in the loop was the read of the
+  package-level `ca` / `cb`: `$m_Lbench_Common$package$().s`, the module
+  accessor with its lazy-init check. Hoisting the two reads into locals before
+  the loop (`val a = ca`), with nothing else changed:
+
+  | `mixOps`, V8 / JSC                    | ns          | GCs |
+  | ------------------------------------- | ----------- | --: |
+  | reads `ca` / `cb` in the loop         | 6.75 / 7.44 | 383 |
+  | same, class-only `fewestmodules` link | 12.6 / 6.9  | 760 |
+  | reads hoisted into locals             | 0.96 / 0.98 |   3 |
+
+  Not an ES-module effect: `fewestmodules` (one file) shows it too. Why reading
+  an object through the accessor makes V8 materialize the scalar-replaced
+  temporaries is not isolated. `mixOpsPkgVal` keeps the old form as a row. All
+  loops now hoist, so **rows marked † below changed from both the library and
+  the bench**: the old `mixOps`, `mixMethod`, `mixSelf`, `mixClassHand`,
+  `mixTuple`, `partOps` and `swayOps` paid it too. This also answers §3's open
+  question: the 384 GCs of `mixClassHand` were this read, not the field writes
+  (now 1.12 ns, 3 GCs).
+
+  For sketches: a `val up = Vec3(0, 1, 0)` at package level, read in a per-frame
+  loop, pays it. A local copy before the loop avoids it. It belongs in the
+  library's performance guide. squint has no counterpart: an ns-level `def` is a
+  plain module binding.
+
+Measured as in "How it was measured", same machine and runtimes, submodule at
+6598923, `.scala-build` cleared before each link. Raw output:
+`experiments/scala-math/results.txt` (the 76ba5f1 run is in git history).
+`mixOpsIntoHeap` was added after the full run and measured alone (5 M
+iterations, same method); `bench.sh` includes it now.
+
+### 8.2 `mix`
+
+V8 / JSC ns, GCs from this run. Before = §2.1 (76ba5f1).
+
+| Variant                                                | Before        | Now          |    GCs |
+| ------------------------------------------------------ | ------------- | ------------ | -----: |
+| Scala operators `a * (1 - t) + b * t` (`mixOps`) †     | 15.06 / 21.98 | 0.96 / 0.98  |      3 |
+| same, old bench form (`mixOpsPkgVal`)                  | 15.06 / 21.98 | 6.75 / 7.44  |    383 |
+| Scala `out := a * (1 - t) + b * t` (`mixOpsInto`)      | —             | 1.09 / 1.06  |      3 |
+| same, `out` a heap object (`mixOpsIntoHeap`)           | —             | 1.39 / 1.42  |      3 |
+| Scala `a.mix(b, t)` (`mixMethod`) †                    | 13.35 / 11.44 | 1.12 / 1.15  |      3 |
+| Scala in-place `mulTo` / `+=` (`mixSelf`) †            | 17.22 / 27.82 | 1.09 / 1.03  |      3 |
+| Scala componentwise on class fields (`mixClassHand`) † | 7.60 / 8.97   | 1.12 / 1.12  |      3 |
+| Scala hand-written, Float64Array (`mixF64Hand`)        | 1.85 / 1.84   | 2.00 / 1.89  |      3 |
+| squint `#gl` into Float64Array                         | 1.77 / 1.52   | 1.93 / 1.59  |      4 |
+| squint hand-written, Float64Array                      | 1.77 / 1.53   | 1.90 / 1.71  |      2 |
+| Scala operators on `Vec3Tuple` (`mixTuple`) †          | 17.69 / 20.16 | 6.04 / 5.98  |    383 |
+| squint typed `defop`, allocating                       | 7.47 / 1.90   | 7.45 / 1.93  |    779 |
+| Scala in-place on `StructRef[Vec3dBuffer]` F64         | 34.45 / 24.49 | 9.52 / 5.05  |      3 |
+| Scala in-place on `StructRef[Vec3Buffer]` F32          | 37.73 / 28.11 | 16.68 / 7.56 |    389 |
+| squint generic `#gsl`                                  | 38.34 / 31.59 | 48.5 / 42.1  | 14,884 |
+
+The emitted JS of `mixOps`, `mixOpsInto` and `partOnce` has no `new`, no op
+function, no given: each vector is three locals, the same shape `#gl` emits
+(only redundant `var x$1 = 0.0; x$1 = x` copies, which the JIT drops). A target
+that never escapes (`val out = Vec3.zero`) becomes locals too, so `mixOpsInto`
+writes nothing to memory; `mixOpsIntoHeap` writes a real object's fields and is
+still faster than writing a Float64Array (1.4 vs 1.9–2.0, Scala and squint
+alike).
+
+The `StructRef` F32 row still allocates (389 GCs; F64: 3). Not looked into: it
+is the opt-in module now, off the painter's paths.
+
+### 8.3 Particles
+
+ns per particle step, `out` build.
+
+| Variant                                                         | Before          | Now           | GCs |
+| --------------------------------------------------------------- | --------------- | ------------- | --: |
+| Scala `VertexArray`, compute once (`partVertexArrayOnce`)       | —               | 5.25 / 3.33   |   4 |
+| Scala hand-written over `verts.data` (`partF32ArrayHand`)       | —               | 4.72 / 3.78   |   4 |
+| Scala hand-written, packed Float64Array (`partF64Packed`)       | 5.66 / 2.77     | 4.23 / 2.54   |   5 |
+| Scala in-place as a sketch writes it (`partSelf`)               | 45.67 / 27.26   | 5.85 / 4.84   |  10 |
+| Scala class, compute once (`partOnce`)                          | —               | 6.26 / 5.54   |  11 |
+| same, `out-class`                                               | —               | 5.06 / 4.46   |   9 |
+| Scala in-place, `mulTo` into a temp (`partSelfNoAlloc`)         | 37.47 / 28.48   | 6.37 / 5.42   |  10 |
+| Scala hand-written, class fields (`partClassHand`)              | 5.12 / 4.18     | 6.90 / 4.97   |  11 |
+| Scala hand-written, packed Float32Array                         | 6.65 / 5.01     | 7.26 / 5.45   |  10 |
+| Scala `VertexArray`, in-place ops (`partVertexArrayOps`)        | —               | 8.32 / 6.55   |   5 |
+| Scala hand-written, a Float64Array(3) per vector (`partF64Per`) | 9.65 / 4.67     | 9.92 / 5.08   |  13 |
+| squint `#gl`, same storage as `partF64Per`                      | 15.24 / 5.18    | 13.59 / 5.65  |  12 |
+| Scala `StructArray` F64 (opt-in module)                         | 1,281.6 / 62.46 | 12.43 / 6.34  |   5 |
+| Scala raw DataView F32                                          | 14.90 / 21.21   | 13.10 / 19.63 |   8 |
+| Scala `StructArray` F32 (opt-in module)                         | 1,299.8 / 66.53 | 32.36 / 9.43  |  18 |
+| Scala immutable operators (`partOps`) †                         | 86.35 / 52.72   | 39.55 / 29.13 | 177 |
+| squint `class-inplace`                                          | 39.83 / 4.34    | 44.24 / 5.58  | 119 |
+| squint generic `#gsl`                                           | 64.86 / 83.53   | 76.3 / 113.0  | 355 |
+
+- Every in-place form is at hand-written speed now, on the class and on the GPU
+  layout. The compute-once form on `VertexArray` (5.3 / 3.3) is as fast as the
+  hand loop over its `F32Array` (4.7 / 3.8).
+- `partVertexArrayOps` (8.3) is slower than compute-once (5.3):
+  `vel += gdt; vel *= damping` stores and reloads the velocity twice through the
+  buffer (visible in the emitted JS). The library guide already recommends
+  computing once; this is the measured reason.
+- `partOps` still allocates: `vs(i) = v` stores the new vector into the array,
+  so it escapes. Expected; the guide's in-place and compute-once forms are the
+  answer.
+- Hand-written rows moved by up to ±25 % between this run and §2 with no change
+  in their code (`partClassHand` 5.1 → 6.9, `partF64Packed` 5.7 → 4.2): the
+  noise band of this machine, so differences below that are not findings.
+
+### 8.4 Allocating combos and the real sketch
+
+| Combination  | Scala V8 before → now | `out-class` now | Scala JSC before → now | squint `mono` V8 / JSC |
+| ------------ | --------------------: | --------------: | ---------------------: | ---------------------: |
+| vec3 + vec3  |           9.72 → 1.53 |            1.80 |            8.36 → 3.08 |           11.02 / 6.22 |
+| vec3 \* f32  |           9.60 → 1.51 |            1.42 |            6.95 → 3.98 |           11.48 / 3.78 |
+| vec4 \* vec4 |          12.09 → 2.68 |            3.31 |            9.08 → 4.31 |           11.39 / 5.46 |
+| mat4 \* vec4 |         17.87 → 21.32 |           17.56 |          23.15 → 22.03 |            8.67 / 7.57 |
+
+- The vector combos no longer allocate: the inline op and the `.x` read fold
+  into scalars. They measure what `(a + b).x` costs now, not an allocation.
+  squint's `mono` functions stay real calls. (squint's own combo figures varied
+  7.4–11.5 ns across today's runs.)
+- The shared-process effect of §2.3 is gone: with a tuple combo first, vec3 +
+  vec3 runs 1.95 ns (was 17.1).
+- **`mat4 * vec4` is unchanged.** It is still a shared function
+  (`Mat4ImmutableOps.vecMul`), generic over the Vec4 givens, allocating one Vec4
+  per call (393 GCs). The library's own bench reports 1.5 ns for it, on one
+  constant matrix; with 1,024 matrices and vectors, as here and in squint's
+  combo, the call and the allocation stay. squint's Float64Array-backed Mat4 is
+  2.0–2.9× faster. Candidate for the next library round: an inline `Mat4 * Vec4`
+  for the class representation.
+
+Real sketch (§2.4), V8 / JSC:
+
+| Variant                                  | Before        | Now           |   GCs |
+| ---------------------------------------- | ------------- | ------------- | ----: |
+| sway as written, uniform write †         | 179.2 / 123.3 | 51.1 / 106.6  |   394 |
+| sway composed into Float32Arrays by hand | 42.3 / 31.8   | 46.3 / 39.9   |     6 |
+| camera `viewProjMat` → uniform           | 292.6 / 274.6 | 271.4 / 337.6 | 8,179 |
+
+On V8 the sway loop as written is at hand-written speed (GCs 13,250 → 394); on
+JSC it stays 2.7× off. The camera still allocates its matrices; 0.3 µs per
+frame, as before.
+
+### 8.5 Comparison with squint, updated
+
+Replaces the §5 table. Fastest idiomatic form per workload, V8 / JSC, ns:
+
+| Workload              | squint, fastest idiomatic           | Scala idiomatic at 6598923                 | hand-written, best storage |
+| --------------------- | ----------------------------------- | ------------------------------------------ | -------------------------- |
+| vec3 `mix`            | `#gl` 1.93 / 1.59                   | operators 0.96 / 0.98; into heap `out` 1.4 | Float64Array 1.9–2.0       |
+| particles             | `#gl` 13.59 / 5.65 (per-vector F64) | in-place on class 5.85 / 4.84              | packed F64 4.23 / 2.54     |
+| particles, GPU layout | (`#gl` has no packed targets yet)   | `VertexArray` compute once 5.25 / 3.33     | 4.72 / 3.78                |
+| vec3 + vec3, `(…).x`  | `mono` 11.0 / 6.2                   | 1.53 / 3.08                                | —                          |
+| mat4 \* vec4          | `mono` 8.67 / 7.57                  | 21.32 / 22.03                              | —                          |
+
+- **Idiomatic Scala now reaches hand-written speed, with plain operators.** §5's
+  conclusion ("`#gl` is the only idiomatic form at hand-written speed") no
+  longer holds. The Scala.js optimizer does at link time what `#gl` does at
+  macro time: inline ops plus `@inline` classes give scalar replacement, with no
+  special form and no annotations at the call site.
+- **Where squint is behind, it is storage, not dispatch.** `#gl` on the same
+  per-vector Float64Array storage as `partF64Per` is 1.1× the Scala hand loop on
+  JSC and 1.4× on V8 (before: 1.1× / 1.6×). Scala's sketches can write to class
+  fields (fast in Scala, §3) or to `VertexArray`; `#gl` targets Float64Arrays
+  only. The `#gl` design should take packed buffer targets
+  (uniform-math-operators.md §9.3) and measure class-field targets with fields
+  initialized to `0.0` (§3).
+- **squint keeps two advantages:** `mat4 * vec4` (Float64Array storage, 2–3×),
+  and predictability: `#gl`'s output does not depend on what the optimizer
+  proves about escapes. In Scala the fast path breaks quietly, as the
+  package-`val` read (§8.1) and the escaping `partOps` vector show, with only a
+  profiler to tell.
+
+For the static-vs-live question: §5's "static types do not give fast code by
+themselves" stands, but the gap is closed. With `inline` and `@inline` in the
+library, the static side now gets fast idiomatic code without anything at the
+call site. The live side gets it with a macro whose type errors show at the REPL
+(uniform-math-operators.md §8.1).
+
+### 8.6 Open after the rerun
+
+- Why a package-level `val` read in a loop defeats scalar replacement (§8.1).
+- `StructRef[Vec3Buffer]` F32 in-place math still allocates (§8.2).
+- An inline `Mat4 * Vec4` for the class (§8.4).
+- JSC on the sway loop: 107 ns as written vs 40 by hand (§8.4).

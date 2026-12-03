@@ -17,6 +17,23 @@ import trivalibs.utils.numbers.NumExt.given
 /** Operators on the Vec3 class: three allocations per iteration. */
 @JSExportTopLevel("mixOps", moduleID = "bench")
 def mixOps(n: Int): Double =
+  val a = ca
+  val b = cb
+  var acc = 0.0
+  var i = 0
+  while i < n do
+    val t = i * 1e-7
+    val r = a * (1.0 - t) + b * t
+    acc += r.x
+    i += 1
+  acc
+
+/** `mixOps` reading the package-level `ca` / `cb` inside the loop, as the
+  * first version of this bench did: through the package module's accessor
+  * on every iteration.
+  */
+@JSExportTopLevel("mixOpsPkgVal", moduleID = "bench")
+def mixOpsPkgVal(n: Int): Double =
   var acc = 0.0
   var i = 0
   while i < n do
@@ -29,42 +46,82 @@ def mixOps(n: Int): Double =
 /** The library's own `mix`: one allocation per iteration. */
 @JSExportTopLevel("mixMethod", moduleID = "bench")
 def mixMethod(n: Int): Double =
+  val a = ca
+  val b = cb
   var acc = 0.0
   var i = 0
   while i < n do
-    val r = ca.mix(cb, i * 1e-7)
+    val r = a.mix(b, i * 1e-7)
     acc += r.x
     i += 1
   acc
 
-/** In-place library API on the Vec3 class (`mulS` into out/tmp, `+=`). */
+/** In-place library API on the Vec3 class (`mulTo` into out/tmp, `+=`). */
 @JSExportTopLevel("mixSelf", moduleID = "bench")
 def mixSelf(n: Int): Double =
+  val a = ca
+  val b = cb
   val out = Vec3.zero
   val tmp = Vec3.zero
   var acc = 0.0
   var i = 0
   while i < n do
     val t = i * 1e-7
-    ca.mulS(1.0 - t, out)
-    cb.mulS(t, tmp)
+    a.mulTo(out, 1.0 - t)
+    b.mulTo(tmp, t)
     out += tmp
     acc += out.x
     i += 1
   acc
 
+/** Operators written into a target: `out := a * (1 - t) + b * t`. */
+@JSExportTopLevel("mixOpsInto", moduleID = "bench")
+def mixOpsInto(n: Int): Double =
+  val a = ca
+  val b = cb
+  val out = Vec3.zero
+  var acc = 0.0
+  var i = 0
+  while i < n do
+    val t = i * 1e-7
+    out := a * (1.0 - t) + b * t
+    acc += out.x
+    i += 1
+  acc
+
+/** `mixOpsInto` with a target that lives on the heap (read from an array),
+  * so the optimizer cannot turn it into locals. The comparable form to
+  * `#gl` writing into a Float64Array.
+  */
+@JSExportTopLevel("mixOpsIntoHeap", moduleID = "bench")
+def mixOpsIntoHeap(n: Int): Double =
+  val a = ca
+  val b = cb
+  val outs = js.Array(Vec3.zero)
+  val out = outs(0)
+  var acc = 0.0
+  var i = 0
+  while i < n do
+    val t = i * 1e-7
+    out := a * (1.0 - t) + b * t
+    acc += out.x
+    i += 1
+  acc + outs(0).y
+
 /** Componentwise on Vec3 class fields. */
 @JSExportTopLevel("mixClassHand", moduleID = "bench")
 def mixClassHand(n: Int): Double =
+  val a = ca
+  val b = cb
   val out = Vec3.zero
   var acc = 0.0
   var i = 0
   while i < n do
     val t = i * 1e-7
     val s = 1.0 - t
-    out.x = ca.x * s + cb.x * t
-    out.y = ca.y * s + cb.y * t
-    out.z = ca.z * s + cb.z * t
+    out.x = a.x * s + b.x * t
+    out.y = a.y * s + b.y * t
+    out.z = a.z * s + b.z * t
     acc += out.x
     i += 1
   acc
@@ -94,8 +151,9 @@ def partOps(n: Int): Double =
   val pv = classParticles()
   val ps = pv(0)
   val vs = pv(1)
+  val g = gravity
   frames(n): i =>
-    val v = (vs(i) + gravity * dt) * damping
+    val v = (vs(i) + g * dt) * damping
     vs(i) = v
     ps(i) = ps(i) + v * dt
   ps(0).y
@@ -116,7 +174,7 @@ def partSelf(n: Int): Double =
     ps(i) += v * dt
   ps(0).y
 
-/** In-place library API, no allocation (`mulS` into a temp). */
+/** In-place library API, no allocation (`mulTo` into a temp). */
 @JSExportTopLevel("partSelfNoAlloc", moduleID = "bench")
 def partSelfNoAlloc(n: Int): Double =
   val pv = classParticles()
@@ -128,8 +186,23 @@ def partSelfNoAlloc(n: Int): Double =
     val v = vs(i)
     v += gdt
     v *= damping
-    v.mulS(dt, tmp)
+    v.mulTo(tmp, dt)
     ps(i) += tmp
+  ps(0).y
+
+/** Operators, the velocity computed once and written once (the library
+  * guide's form for heavy loops).
+  */
+@JSExportTopLevel("partOnce", moduleID = "bench")
+def partOnce(n: Int): Double =
+  val pv = classParticles()
+  val ps = pv(0)
+  val vs = pv(1)
+  val gdt = gravity * dt
+  frames(n): i =>
+    val v = (vs(i) + gdt) * damping
+    vs(i) := v
+    ps(i) += v * dt
   ps(0).y
 
 /** Vec3 class fields, componentwise. Same as `class-inplace` in hot.cljs. */

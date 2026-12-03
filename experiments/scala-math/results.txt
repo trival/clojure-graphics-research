@@ -1,88 +1,93 @@
-scala out-class mixOps             node   13.17  bun   19.77  gc    789
-scala out-class mixMethod          node   11.75  bun   11.40  gc    774
-scala out-class mixSelf            node   14.75  bun   23.04  gc    763
-scala out-class mixClassHand       node    6.84  bun    8.39  gc    762
-scala out-class mixF64Hand         node    1.57  bun    1.41  gc      2
-scala out-class partOps            node   82.73  bun   46.58  gc    397
-scala out-class partSelf           node   38.57  bun   28.55  gc    411
-scala out-class partSelfNoAlloc    node   29.17  bun   29.36  gc      9
-scala out-class partClassHand      node    5.36  bun    4.53  gc     10
-scala out-class partF64Per         node   11.25  bun    5.49  gc     12
-scala out-class partF64Packed      node    4.83  bun    2.86  gc      6
-scala out-class partF32Packed      node    7.05  bun    5.32  gc     16
-scala out-class comboV3AddV3       node   10.31  bun    8.83  gc    454
-scala out-class comboV3MulS        node    9.87  bun    7.66  gc    774
-scala out-class comboV4MulV4       node   13.25  bun    9.27  gc    771
-scala out-class comboM4MulV4       node   19.57  bun   20.80  gc    389
-scala out       mixOps             node   15.06  bun   21.98  gc    395
-scala out       mixMethod          node   13.35  bun   11.44  gc    388
-scala out       mixSelf            node   17.22  bun   27.82  gc    384
-scala out       mixClassHand       node    7.60  bun    8.97  gc    384
-scala out       mixF64Hand         node    1.85  bun    1.84  gc      4
-scala out       partOps            node   86.35  bun   52.72  gc    398
-scala out       partSelf           node   45.67  bun   27.26  gc    413
-scala out       partSelfNoAlloc    node   37.47  bun   28.48  gc     10
-scala out       partClassHand      node    5.12  bun    4.18  gc     11
-scala out       partF64Per         node    9.65  bun    4.67  gc     13
-scala out       partF64Packed      node    5.66  bun    2.77  gc      5
-scala out       partF32Packed      node    6.65  bun    5.01  gc     10
-scala out       comboV3AddV3       node    9.72  bun    8.36  gc    227
-scala out       comboV3MulS        node    9.60  bun    6.95  gc    387
-scala out       comboV4MulV4       node   12.09  bun    9.08  gc    387
-scala out       comboM4MulV4       node   17.87  bun   23.15  gc    391
-scala out       mixTuple           node   17.69  bun   20.16  gc    392
-scala out       mixStructF32       node   37.73  bun   28.11  gc    770
-scala out       mixStructF64       node   34.45  bun   24.49  gc    768
-scala out       mixStructF64Hand   node    4.05  bun    5.12  gc      3
-scala out       partStructF32      node 1299.80  bun   66.53  gc   2913
-scala out       partStructF64      node 1281.60  bun   62.46  gc   2912
-scala out       partDataViewF32    node   14.90  bun   21.22  gc     10
-scala out       comboT3AddT3       node   11.40  bun    8.39  gc    227
-scala out       swayOps            node  179.18  bun  123.32  gc  13250
-scala out       swayHandF32        node   42.25  bun   31.79  gc      7
-scala out       camViewProj        node  292.61  bun  274.64  gc   6926
-scala out       pMixOps            node    7.51  bun    8.17  gc    395
-scala out       pMixTuple          node    8.19  bun    5.18  gc    382
-scala out       pMixSelf           node   11.44  bun   14.58  gc    384
-scala out       pMixJRef           node    9.46  bun    9.88  gc      6
-scala out       pMixSRef           node   11.98  bun    9.96  gc      5
-scala out       pMixFRef           node    7.41  bun    4.33  gc      7
-scala out       pPartOps           node   60.52  bun   29.27  gc    255
-scala out       pPartSelfNoAlloc   node    7.90  bun   12.27  gc     12
-scala out       pPartJRef          node  644.86  bun   58.09  gc   7273
-scala out       pPartSRef          node   27.64  bun   46.95  gc     16
-scala out       pPartFRef          node   23.44  bun   34.69  gc     21
-squint mix       cpu                node    1.77  bun    1.52  gc      4
-squint mix       hand               node    1.77  bun    1.53  gc      3
-squint mix       typed-alloc        node    7.47  bun    1.90  gc    776
-squint mix       gl                 node   38.34  bun   31.59  gc  14884
-squint particles cpu                node   15.24  bun    5.18  gc     26
-squint particles hand               node   14.43  bun    4.68  gc     26
-squint particles class-inplace      node   39.83  bun    4.34  gc    119
-squint particles mono-alloc         node   32.44  bun   30.05  gc    166
-squint particles gl                 node   64.86  bun   83.53  gc    355
-squint combos    vec3+vec3          node    7.60  bun    3.84
-squint combos    vec3*f32           node    7.45  bun    2.83
-squint combos    vec4*vec4          node    9.56  bun    4.89
-squint combos    mat4*vec4          node    7.39  bun    6.87
+scala out-class mixOps             node    0.99  bun    1.01  gc      2
+scala out-class mixOpsPkgVal       node    6.64  bun    7.31  gc    760
+scala out-class mixMethod          node    0.98  bun    1.06  gc      2
+scala out-class mixSelf            node    1.26  bun    1.30  gc      2
+scala out-class mixOpsInto         node    1.26  bun    1.27  gc      1
+scala out-class mixClassHand       node    1.29  bun    1.48  gc      3
+scala out-class mixF64Hand         node    2.72  bun    2.66  gc      2
+scala out-class partOps            node   38.38  bun   29.91  gc    176
+scala out-class partSelf           node    8.35  bun    6.29  gc     10
+scala out-class partSelfNoAlloc    node    6.94  bun    5.23  gc     10
+scala out-class partOnce           node    5.06  bun    4.46  gc      9
+scala out-class partClassHand      node    7.27  bun    5.16  gc     10
+scala out-class partF64Per         node    9.95  bun    4.79  gc     12
+scala out-class partF64Packed      node    4.08  bun    2.43  gc      6
+scala out-class partF32Packed      node    6.67  bun    5.60  gc     13
+scala out-class comboV3AddV3       node    1.80  bun    3.40  gc      2
+scala out-class comboV3MulS        node    1.42  bun    2.92  gc      7
+scala out-class comboV4MulV4       node    3.31  bun    5.26  gc      2
+scala out-class comboM4MulV4       node   17.56  bun   18.17  gc    388
+scala out       mixOps             node    0.96  bun    0.98  gc      3
+scala out       mixOpsPkgVal       node    6.75  bun    7.44  gc    383
+scala out       mixMethod          node    1.12  bun    1.15  gc      3
+scala out       mixSelf            node    1.09  bun    1.03  gc      3
+scala out       mixOpsInto         node    1.09  bun    1.06  gc      3
+scala out       mixClassHand       node    1.12  bun    1.12  gc      3
+scala out       mixF64Hand         node    2.00  bun    1.89  gc      3
+scala out       partOps            node   39.55  bun   29.13  gc    177
+scala out       partSelf           node    5.85  bun    4.84  gc     10
+scala out       partSelfNoAlloc    node    6.37  bun    5.42  gc     10
+scala out       partOnce           node    6.26  bun    5.54  gc     11
+scala out       partClassHand      node    6.90  bun    4.97  gc     11
+scala out       partF64Per         node    9.92  bun    5.08  gc     13
+scala out       partF64Packed      node    4.23  bun    2.54  gc      5
+scala out       partF32Packed      node    7.26  bun    5.45  gc     10
+scala out       comboV3AddV3       node    1.53  bun    3.08  gc      3
+scala out       comboV3MulS        node    1.51  bun    3.98  gc      3
+scala out       comboV4MulV4       node    2.68  bun    4.31  gc      3
+scala out       comboM4MulV4       node   21.32  bun   22.03  gc    393
+scala out       mixTuple           node    6.04  bun    5.98  gc    383
+scala out       mixStructF32       node   16.68  bun    7.56  gc    389
+scala out       mixStructF64       node    9.52  bun    5.05  gc      3
+scala out       mixStructF64Hand   node    5.68  bun    2.68  gc      3
+scala out       partStructF32      node   32.36  bun    9.43  gc     18
+scala out       partStructF64      node   12.43  bun    6.34  gc      5
+scala out       partVertexArrayOps node    8.32  bun    6.55  gc      5
+scala out       partVertexArrayOnce node    5.25  bun    3.33  gc      4
+scala out       partF32ArrayHand   node    4.72  bun    3.78  gc      4
+scala out       partDataViewF32    node   13.10  bun   19.63  gc      8
+scala out       comboT3AddT3       node    7.48  bun    4.10  gc    224
+scala out       swayOps            node   51.11  bun  106.55  gc    394
+scala out       swayHandF32        node   46.26  bun   39.88  gc      6
+scala out       camViewProj        node  271.38  bun  337.56  gc   8179
+scala out       pMixOps            node    6.84  bun    8.27  gc    398
+scala out       pMixTuple          node    7.77  bun    5.33  gc    380
+scala out       pMixSelf           node   15.46  bun   18.94  gc    384
+scala out       pMixJRef           node   10.51  bun   12.34  gc      6
+scala out       pMixSRef           node   10.28  bun    9.75  gc      7
+scala out       pMixFRef           node    7.03  bun    4.59  gc      7
+scala out       pPartOps           node   61.06  bun   29.84  gc    257
+scala out       pPartSelfNoAlloc   node   12.11  bun   17.94  gc     11
+scala out       pPartJRef          node   29.97  bun   38.71  gc     15
+scala out       pPartSRef          node   41.72  bun   49.98  gc     14
+scala out       pPartFRef          node   19.47  bun   50.15  gc     22
+squint mix       cpu                node    1.93  bun    1.59  gc      4
+squint mix       hand               node    1.90  bun    1.71  gc      2
+squint mix       typed-alloc        node    7.45  bun    1.93  gc    779
+squint mix       gl                 node   48.54  bun   42.07  gc  14884
+squint particles cpu                node   13.59  bun    5.65  gc     12
+squint particles hand               node   15.56  bun    4.95  gc     26
+squint particles class-inplace      node   44.24  bun    5.58  gc    119
+squint particles mono-alloc         node   34.86  bun   32.12  gc    165
+squint particles gl                 node   76.30  bun  113.04  gc    355
+squint combos    vec3+vec3          node   11.02  bun    6.22
+squint combos    vec3*f32           node   11.48  bun    3.78
+squint combos    vec4*vec4          node   11.39  bun    5.46
+squint combos    mat4*vec4          node    8.67  bun    7.57
 --- shared combos, class-only build (node)
-comboV3AddV3              9.79 ns/op   (checksum 2557420544)
-comboV3MulS               8.81 ns/op   (checksum 436242187896)
-comboV4MulV4             10.46 ns/op   (checksum 435603005712)
-comboM4MulV4             17.70 ns/op   (checksum 4893466016.264236)
+comboV3AddV3              1.63 ns/op   (checksum 2557420544)
+comboV3MulS               1.34 ns/op   (checksum 436242187896)
+comboV4MulV4              2.54 ns/op   (checksum 435603005712)
+comboM4MulV4             19.09 ns/op   (checksum 4893466016.264236)
 --- shared combos, full build (node)
-comboT3AddT3             11.95 ns/op   (checksum 2557420544)
-comboV3AddV3             17.07 ns/op   (checksum 2557420544)
-comboV3MulS               9.55 ns/op   (checksum 436242187896)
-comboV4MulV4             10.60 ns/op   (checksum 435603005712)
-comboM4MulV4             17.01 ns/op   (checksum 4893466016.264236)
+comboT3AddT3              6.75 ns/op   (checksum 2557420544)
+comboV3AddV3              1.95 ns/op   (checksum 2557420544)
+comboV3MulS               1.34 ns/op   (checksum 436242187896)
+comboV4MulV4              2.86 ns/op   (checksum 435603005712)
+comboM4MulV4             26.02 ns/op   (checksum 4893466016.264236)
 --- shared combos, full build (bun)
-comboT3AddT3              8.49 ns/op   (checksum 2557420544)
-comboV3AddV3             10.22 ns/op   (checksum 2557420544)
-comboV3MulS               7.04 ns/op   (checksum 436242187896)
-comboV4MulV4              9.09 ns/op   (checksum 435603005712)
-comboM4MulV4             18.20 ns/op   (checksum 4893466016.264236)
-pPartJCursor             17.51 ns/op   (checksum -99.85994720458984) | bun 12.28 ns/op | gc 11
-pPartFCursor             18.42 ns/op   (checksum -99.85994720458984) | bun 10.06 ns/op | gc 13
-pPartFRef                17.96 ns/op   (checksum -99.85994720458984) | bun 35.71 ns/op | gc 22
-partF32Packed             6.31 ns/op   (checksum -99.85994720458984) | bun 4.93 ns/op | gc 11
+comboT3AddT3              4.93 ns/op   (checksum 2557420544)
+comboV3AddV3              4.22 ns/op   (checksum 2557420544)
+comboV3MulS               3.29 ns/op   (checksum 436242187896)
+comboV4MulV4              5.22 ns/op   (checksum 435603005712)
+comboM4MulV4             31.84 ns/op   (checksum 4893466016.264236)
