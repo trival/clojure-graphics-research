@@ -106,6 +106,15 @@ To be confirmed or refuted, not assumed:
 
 _Per milestone, linked from here._
 
+- Before milestone 1, probe without a browser
+  ([uniform-math-operators.md](uniform-math-operators.md) §8.1, "The errors in
+  a live REPL session"). A compile-time error in a `#gl` form stops the eval in
+  squint's nREPL server before anything is sent to the page. The session
+  survives, and the fixed form goes through. This is the L-side counterpart of
+  S's compile step, and it works per form. One hole: `:require-macros` in a
+  namespace created at the REPL is ignored, so a macro call degrades silently
+  to a runtime call. To check in milestone 1 with a real page.
+
 ## Conclusion
 
 _Open._

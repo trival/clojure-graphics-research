@@ -33,7 +33,7 @@ Short answer:
 - **The idiomatic Scala forms are 6–7× off hand-written code**: 13 ns for a vec3
   `mix` against 1.8, 37 ns for a particle step on the in-place API against 5.7
   (230× through `StructArray`). Hand-written Scala over typed arrays is exactly
-  as fast as squint's `#cpu`, because it compiles to the same JS (§2).
+  as fast as squint's `#gl`, because it compiles to the same JS (§2).
 - **Three changes, each measured in a prototype (§3, §4):**
   1. `inline` on the small vector ops in the ops traits. Every call site gets
      its own monomorphic code, whatever else is linked: `mix` 15 → 7.5 ns,
@@ -253,7 +253,7 @@ process. Unless marked `out-class`, Scala figures are from the full build
 
 | Variant                                                     |    V8 |   JSC |    GCs |
 | ----------------------------------------------------------- | ----: | ----: | -----: |
-| squint `#cpu` into Float64Array                             |  1.77 |  1.52 |      4 |
+| squint `#gl` into Float64Array                             |  1.77 |  1.52 |      4 |
 | squint hand-written, Float64Array                           |  1.77 |  1.53 |      3 |
 | Scala hand-written, Float64Array (`mixF64Hand`)             |  1.85 |  1.84 |      4 |
 | Scala componentwise on `StructRef[Vec3dBuffer]` accessors   |  4.05 |  5.12 |      3 |
@@ -267,7 +267,7 @@ process. Unless marked `out-class`, Scala figures are from the full build
 | Scala in-place `mulS` / `+=` on the class (`mixSelf`)       | 17.22 | 27.82 |    384 |
 | Scala in-place `mulS` / `+=` on `StructRef[Vec3Buffer]` F32 | 37.73 | 28.11 |    770 |
 | Scala in-place on `StructRef[Vec3dBuffer]` F64              | 34.45 | 24.49 |    768 |
-| squint generic `#gl`                                        | 38.34 | 31.59 | 14,884 |
+| squint generic `#gsl`                                       | 38.34 | 31.59 | 14,884 |
 
 ### 2.2 Particles: 10,000 per frame, `vel += g*dt; vel *= damping; pos += vel*dt`
 
@@ -279,7 +279,7 @@ ns per particle step.
 | Scala hand-written, Vec3 class fields (`partClassHand`)                       |     5.12 |  4.18 |    11 |
 | Scala hand-written, one packed Float32Array (GPU layout)                      |     6.65 |  5.01 |    10 |
 | Scala hand-written, a Float64Array(3) per vector (`partF64Per`)               |     9.65 |  4.67 |    13 |
-| squint `#cpu`, same storage as `partF64Per`                                   |    15.24 |  5.18 |    26 |
+| squint `#gl`, same storage as `partF64Per`                                   |    15.24 |  5.18 |    26 |
 | squint hand-written, same storage                                             |    14.43 |  4.68 |    26 |
 | Scala hand-written, packed F32 through a raw DataView                         |    14.90 | 21.21 |    10 |
 | squint `class-inplace` (field writes, as Scala's `partClassHand`)             |    39.83 |  4.34 |   119 |
@@ -288,7 +288,7 @@ ns per particle step.
 | same, `out-class`                                                             |    29.17 | 29.36 |     9 |
 | Scala in-place as a sketch writes it (`p += v * dt` allocates)                |    45.67 | 27.26 |   413 |
 | Scala immutable operators (`partOps`)                                         |    86.35 | 52.72 |   398 |
-| squint generic `#gl`                                                          |    64.86 | 83.53 |   355 |
+| squint generic `#gsl`                                                         |    64.86 | 83.53 |   355 |
 | Scala `StructArray` F32, in-place library API (`partStructF32`)               | 1,299.80 | 66.53 | 2,913 |
 | Scala `StructArray` F64, same                                                 | 1,281.60 | 62.46 | 2,912 |
 
@@ -327,10 +327,10 @@ counts: a Mat4, a Quat, two Vec3 and a Vec4 per painting per frame.
 
 ## 3. What the numbers say
 
-- **Hand-written Scala equals squint `#cpu`.** On the same storage it is the
+- **Hand-written Scala equals squint `#gl`.** On the same storage it is the
   same JS: 1.85 vs 1.77 ns for `mix`. The speed limit is the same in both
   languages. What differs is how close the idiomatic form gets to it: squint's
-  `#cpu` _is_ the idiomatic form; in Scala the closest library form
+  `#gl` _is_ the idiomatic form; in Scala the closest library form
   (`a.mix(b, t)`) is 7× off on V8, the in-place particle API 6.6×, the
   `StructArray` API 230×.
 - **Link-time polymorphism costs 5–30 %, not more, in the pure-class case.**
@@ -443,7 +443,7 @@ become straight `getFloat32` / `setFloat32` sequences.
   cursor needs no new class: `BufferView.off` is already a `var`.
 - **The remaining gap to hand-written (18 vs 6.7 ns)** is the temporary: `mulS`
   into `tmp` writes three floats to memory and reads them back, where hand code
-  keeps `v * dt` in registers. squint's `#cpu` removes it by scalar replacement
+  keeps `v * dt` in registers. squint's `#gl` removes it by scalar replacement
   at compile time (uniform-math-operators.md §8). Scala could get the same with
   inline ops that return an inline-only expression instead of a vector
   (`pos += vel * dt` expanding to three scalar updates). Not prototyped.
@@ -522,18 +522,18 @@ Fastest form per workload, V8 / JSC, ns:
 
 | Workload                | squint, fastest idiomatic          | Scala, fastest idiomatic today  | Scala prototype (§4; roadmap §7)                | Scala hand-written, best storage |
 | ----------------------- | ---------------------------------- | ------------------------------- | ----------------------------------------------- | -------------------------------- |
-| vec3 `mix`              | `#cpu` 1.77 / 1.52                 | `a.mix(b, t)` 13.35 / 11.44     | `FRef` in-place 7.41 / 4.33                     | 1.8 / 1.5–1.8                    |
-| particles               | `#cpu` 15.24 / 5.18                | in-place on class 37.47 / 28.48 | class in-place 7.90 / 12.27; cursor 17.5 / 10.1 | 5.1–5.7 / 2.8–4.2                |
-| particles, GPU layout   | (`#cpu` has no packed targets yet) | `StructArray` 1,300 / 67        | F32 cursor 18.4 / 10.1                          | 6.7 / 5.0                        |
+| vec3 `mix`              | `#gl` 1.77 / 1.52                 | `a.mix(b, t)` 13.35 / 11.44     | `FRef` in-place 7.41 / 4.33                     | 1.8 / 1.5–1.8                    |
+| particles               | `#gl` 15.24 / 5.18                | in-place on class 37.47 / 28.48 | class in-place 7.90 / 12.27; cursor 17.5 / 10.1 | 5.1–5.7 / 2.8–4.2                |
+| particles, GPU layout   | (`#gl` has no packed targets yet) | `StructArray` 1,300 / 67        | F32 cursor 18.4 / 10.1                          | 6.7 / 5.0                        |
 | vec3 + vec3, allocating | `mono` 7.60 / 3.84                 | 9.72 / 8.36                     | —                                               | —                                |
 | mat4 \* vec4            | `mono` 7.39 / 6.87                 | 17.87 / 23.15                   | — (§7, phase 6)                                 | —                                |
 
-- **squint's `#cpu` is still the only idiomatic form at hand-written speed.** It
+- **squint's `#gl` is still the only idiomatic form at hand-written speed.** It
   scalarizes at compile time; the Scala prototypes keep vectors in memory, which
   costs 2–4× on V8 even when all dispatch is gone.
 - **Scala's packed-buffer story is better once the F32 buffers of §7 replace
   `StructArray`.** Typed layouts with compile-time offsets exist today. The
-  roadmap keeps them and drops the per-element objects and the DataView. `#cpu`
+  roadmap keeps them and drops the per-element objects and the DataView. `#gl`
   has no buffer targets yet (uniform-math-operators.md §9.3). The packed
   hand-written loop (5.7 / 2.8) is the fastest particle variant measured on
   either side.

@@ -1,28 +1,56 @@
 (ns bench.cpu
-  "`#cpu` / `(cpu …)` prototype: bare operators for render-loop code.
+  "`#gl` / `(gl …)` prototype: bare operators for CPU code (the render loop).
+  The GPU counterpart, `#gsl`, is not prototyped.
 
   Every vector value is split at compile time into one scalar JS expression per
   component (scalar replacement), so a typed body allocates nothing and calls
   nothing. Vectors are Float64Array storage at the boundary: inputs are read
   with `aget`, results are written by the statement forms
 
-    (=! out expr)    out = expr
-    (+=! out expr)   out = out + expr
+    (=! out expr)     out = expr
+    (+! v a b …)      v = v + a + b …   (likewise -! and *!)
+
+  In-place operators store the result in their first operand, which must be
+  vector storage (an f32 target is a compile error). The last statement of
+  the form evaluates to its target.
 
   Types: `^f32` / `^vec2` / `^vec3` / `^vec4` hints on any occurrence of a
-  symbol apply to all its occurrences in the form; `(vec3 x y z)`, number
-  literals and `let` are inferred. Operators: + - * (variadic), dot.
-  A node with an operand of unknown type compiles to a call into the CPU-only
-  generic namespace `bench.disp-cpu`, with a compile-time warning."
+  symbol apply to all its occurrences in the form; or declared on the form,
+  `#gl ^{:vec3 [p v] :f32 [dt]} (do …)`; or as parameter hints of a
+  `#gl (fn [^vec3 p …] …)`. `(vec3 x y z)`, number literals and `let` are
+  inferred. Operators: + - * (variadic), dot.
+
+  Every symbol must have a type: an untyped symbol, an unknown type name
+  (`^vec33`) or two different types for one symbol is a compile error naming
+  the form's line. `#gl ^:fallback (…)` opts in to runtime dispatch instead:
+  untyped operands then compile to calls into the CPU-only generic namespace
+  `bench.disp-cpu`, with a warning per symbol and form."
   (:require [clojure.walk :as w]))
 
 (def ^:private vec-n {:vec2 2 :vec3 3 :vec4 4})
+
+(def ^:private types #{:f32 :vec2 :vec3 :vec4})
 
 (def ^:private binds
   "Scalar temporaries [sym expr] collected while compiling one form."
   (atom []))
 
-(def ^:private warned (atom #{}))
+(def ^:private ctx
+  "The form being compiled: {:line n :fallback? bool :untyped #{sym}}."
+  (atom {}))
+
+(defn- fail [msg]
+  (throw (ex-info (str "#gl" (some->> (:line @ctx) (str " at line ")) ": " msg) {})))
+
+(defn- add-type
+  "Adds sym -> t to types, failing on an unknown type or a conflict."
+  [acc s t]
+  (when-not (types t)
+    (fail (str "unknown type `" (name t) "` on `" s "`; known: f32 vec2 vec3 vec4")))
+  (when-let [t0 (get acc s)]
+    (when (not= t0 t)
+      (fail (str "`" s "` has two types, " (name t0) " and " (name t)))))
+  (assoc acc s t))
 
 (defn- tmp! [prefix e]
   (let [s (gensym prefix)]
@@ -39,7 +67,7 @@
   (let [hints (atom {})]
     (w/postwalk (fn [x]
                   (when-let [t (and (symbol? x) (some-> x meta :tag name keyword))]
-                    (swap! hints assoc (with-meta x nil) t))
+                    (swap! hints add-type (with-meta x nil) t))
                   x)
                 form)
     @hints))
@@ -104,9 +132,7 @@
     (symbol? form)
     (let [s (with-meta form nil)]
       (or (get env s)
-          (do (when-not (@warned s)
-                (swap! warned conj s)
-                (println (str "WARNING #cpu: `" s "` has no type, runtime dispatch")))
+          (do (swap! ctx update :untyped conj s)
               (unknown s))))
 
     (and (seq? form) (= 'let (first form))) (compile-let (second form) (nth form 2) env)
@@ -119,27 +145,87 @@
     (let [[a & more] (map #(compile-expr % env) (rest form))]
       (reduce #(binary (first form) %1 %2) a more))
 
-    :else (throw (ex-info (str "#cpu: unsupported form " (pr-str form)) {}))))
+    :else (fail (str "unsupported form " (pr-str form)))))
 
-(defn- compile-stmt [form env]
-  (let [[op target expr] form]
-    (case op
-      (=! +=!)
-      (let [r (compile-expr expr env)
-            self-ref? (some #{target} (tree-seq coll? seq expr))]
-        (if (= :unknown (:t r))
-          [(list (if (= op '=!) 'bench.disp-cpu/assign! 'bench.disp-cpu/add-assign!) target (:e r))]
-          (let [cs (cond->> (:c r) self-ref? (mapv atomize))]
-            (map-indexed (fn [i c]
-                           (list 'aset target i
-                                 (if (= op '+=!) (js-op "+" (list 'aget target i) c) c)))
-                         cs))))
-      [(runtime-value (compile-expr form env))])))
+(def ^:private in-place
+  "In-place operator -> the operator it applies, target first."
+  {'+! '+ '-! '- '*! '*})
+
+(defn- check-target [op target env]
+  (when-not (symbol? target)
+    (fail (str op " target must be a symbol naming vector storage, got " (pr-str target))))
+  (when (= :f32 (:t (get env (with-meta target nil))))
+    (fail (str op " target `" target "` is f32; "
+               "numbers cannot be changed in place, the target must be vector storage"))))
+
+(defn- compile-stmt
+  "Compiles one statement to a seq of forms. `last?` makes an in-place
+  statement evaluate to its target."
+  [form env last?]
+  (let [[op target & args] form]
+    (cond
+      (or (= op '=!) (in-place op))
+      (let [_ (when (in-place op) (check-target op target env))
+            expr (if (= op '=!) (first args) (list* (in-place op) target args))
+            r (compile-expr expr env)
+            ;; copy first when the target is read by an operand, e.g.
+            ;; (*! v (dot v w)) or (=! v (* v s))
+            self-ref? (some #{target} (tree-seq coll? seq args))
+            out (if (= :unknown (:t r))
+                  [(list 'bench.disp-cpu/assign! target (:e r))]
+                  (let [cs (cond->> (:c r) self-ref? (mapv atomize))]
+                    (vec (map-indexed (fn [i c] (list 'aset target i c)) cs))))]
+        (cond-> out (and last? (in-place op)) (conj target)))
+
+      :else [(runtime-value (compile-expr form env))])))
+
+(defn- declared-types
+  "Types declared as metadata on the whole form:
+  `#gl ^{:vec3 [p v] :f32 [dt]} (do …)` -> {p :vec3, v :vec3, dt :f32}."
+  [form]
+  (reduce (fn [acc [k syms]]
+            (cond
+              (#{:line :column :end-line :end-column :file :fallback} k) acc
+              (types k) (reduce #(add-type %1 (with-meta %2 nil) k) acc syms)
+              :else (fail (str "unknown type `" (name k) "` in the form's declaration; "
+                               "known: f32 vec2 vec3 vec4"))))
+          {} (meta form)))
+
+(declare compile-body)
+
+(defn- report-untyped!
+  "Fails on untyped symbols, or warns when the form opted into fallback."
+  []
+  (let [{:keys [untyped fallback? line]} @ctx]
+    (when (seq untyped)
+      (let [names (apply str (interpose ", " (map #(str "`" % "`") (sort-by str untyped))))]
+        (if fallback?
+          (println (str "WARNING #gl at line " line ": " names " untyped, runtime dispatch"))
+          (fail (str "no type for " names ". Hint one occurrence (^vec3 a), "
+                     "declare it on the form (#gl ^{:vec3 [a]} …), "
+                     "or opt into runtime dispatch (#gl ^:fallback …)")))))))
 
 (defn compile-form
-  "Compiles a whole #cpu form to plain code."
+  "Compiles a whole #gl form to plain code. `(fn [params] body…)` compiles
+  the body and keeps the fn, so parameter hints type the body."
   [form]
-  (let [hints (collect-hints form)
+  (reset! ctx {:line (:line (meta form)) :fallback? (boolean (:fallback (meta form)))
+               :untyped #{}})
+  (let [out (if (and (seq? form) (= 'fn (first form)))
+              (let [[_ & more] form
+                    [nm more] (if (symbol? (first more)) [(first more) (rest more)] [nil more])
+                    [params & body] more
+                    declared (reduce-kv add-type (declared-types form) (collect-hints params))
+                    compiled (compile-body (cons 'do body) declared)]
+                (if nm `(fn ~nm ~params ~compiled) `(fn ~params ~compiled)))
+              (compile-body form (declared-types form)))]
+    (report-untyped!)
+    out))
+
+(defn- compile-body
+  "Compiles a #gl body; `declared` are types from outside the body."
+  [form declared]
+  (let [hints (reduce-kv add-type declared (collect-hints form))
         env (into {} (map (fn [[s t]]
                             [s (if-let [n (vec-n t)]
                                  (vect t (map #(list 'aget s %) (range n)))
@@ -148,14 +234,17 @@
         stmts (if (and (seq? form) (= 'do (first form))) (rest form) [form])
         ;; temporaries are scoped per statement: a statement may read what
         ;; the previous one wrote
-        compiled (doall (map (fn [stmt]
-                               (reset! binds [])
-                               (let [out (doall (compile-stmt stmt env))]
-                                 (if (seq @binds) `(let ~(vec @binds) ~@out) `(do ~@out))))
-                             stmts))]
+        n (count stmts)
+        compiled (doall (map-indexed
+                         (fn [i stmt]
+                           (reset! binds [])
+                           (let [out (doall (compile-stmt stmt env (= i (dec n))))]
+                             (if (seq @binds) `(let ~(vec @binds) ~@out) `(do ~@out))))
+                         stmts))]
     `(do ~@compiled)))
 
-(defmacro cpu
-  "Compiles the body as #cpu code; see the namespace docstring."
+(defmacro gl
+  "Compiles the body as #gl code; see the namespace docstring."
   [& body]
-  (compile-form (if (next body) (cons 'do body) (first body))))
+  (let [form (if (next body) (cons 'do body) (first body))]
+    (compile-form (vary-meta form assoc :line (:line (meta &form))))))

@@ -1,5 +1,5 @@
 (ns bench.disp-cpu
-  "CPU-only generic fallback for `#cpu` operands of unknown type. Numbers and
+  "CPU-only generic fallback for `#gl` operands of unknown type. Numbers and
   Float64Array vectors only, no expression branch, so its type feedback never
   sees shader expressions. Allocates its results."
   (:require-macros [bench.macros :refer [num?]]))
@@ -31,11 +31,4 @@
   "Copies vector v into out; returns out."
   [out v]
   (.set out v)
-  out)
-
-(defn add-assign!
-  "out += v (vector or scalar); returns out."
-  [out v]
-  (dotimes [i (.-length out)]
-    (aset out i (+ (aget out i) (if (num? v) v (aget v i)))))
   out)

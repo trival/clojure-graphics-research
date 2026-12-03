@@ -1,5 +1,5 @@
 (ns bench.hot
-  "Render-loop workloads for the #cpu prototype. One variant per process:
+  "Render-loop workloads for the #gl prototype. One variant per process:
   `node out/bench/hot.mjs <workload> <variant>`; add `--trace-gc` to node to
   count collections.
 
@@ -11,7 +11,7 @@
             [bench.disp-b]
             [bench.disp-cpu]
             [bench.harness :refer [measure]])
-  (:require-macros [bench.cpu :refer [cpu]]
+  (:require-macros [bench.cpu :refer [gl]]
                    [bench.typed :refer [defop]]
                    [bench.macros :refer [with-ops]]))
 
@@ -23,10 +23,10 @@
 (def ^:private cb (Vec3. 3 2 1))
 
 (defn mix-cpu! [out a b t]
-  #cpu (=! out (+ (* ^vec3 a (- 1 ^f32 t)) (* ^vec3 b t))))
+  #gl (=! out (+ (* ^vec3 a (- 1 ^f32 t)) (* ^vec3 b t))))
 
 (defn mix-cpu-fallback! [out a b t]
-  #cpu (=! out (+ (* a (- 1 ^f32 t)) (* ^vec3 b t))))
+  #gl ^:fallback (=! out (+ (* a (- 1 ^f32 t)) (* ^vec3 b t))))
 
 (defn mix-hand! [out a b t]
   (let [s (- 1 t)]
@@ -85,9 +85,9 @@
 
 (defn- step-cpu [ps vs i]
   (let [p (aget ps i) v (aget vs i)]
-    (cpu (+=! ^vec3 v (* (vec3 0 -9.81 0) ^f32 dt))
-         (=! v (* v ^f32 damping))
-         (+=! ^vec3 p (* v dt)))))
+    (gl (+! ^vec3 v (* (vec3 0 -9.81 0) ^f32 dt))
+        (*! v ^f32 damping)
+        (+! ^vec3 p (* v dt)))))
 
 (defn- step-hand [ps vs i]
   (let [p (aget ps i) v (aget vs i)]

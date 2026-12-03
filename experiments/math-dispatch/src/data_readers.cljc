@@ -1,1 +1,1 @@
-{cpu bench.cpu/compile-form}
+{gl bench.cpu/compile-form}
